@@ -1,0 +1,2146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ProximityAlert</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        :root {
+            --primary: #4285f4;
+            --primary-dark: #1967d2;
+            --danger: #ea4335;
+            --success: #34a853;
+            --warning: #fbbc04;
+            --bg: #ffffff;
+            --bg-secondary: #f8f9fa;
+            --text: #202124;
+            --text-secondary: #5f6368;
+            --border: #e0e0e0;
+            --shadow: 0 2px 6px rgba(0,0,0,0.15);
+            --shadow-lg: 0 4px 12px rgba(0,0,0,0.2);
+        }
+
+        .dark-mode {
+            --primary: #8ab4f8;
+            --primary-dark: #669df6;
+            --danger: #f28b82;
+            --success: #81c995;
+            --warning: #fdd663;
+            --bg: #202124;
+            --bg-secondary: #303134;
+            --text: #e8eaed;
+            --text-secondary: #9aa0a6;
+            --border: #5f6368;
+            --shadow: 0 2px 6px rgba(0,0,0,0.4);
+            --shadow-lg: 0 4px 12px rgba(0,0,0,0.5);
+        }
+
+        html, body {
+            height: 100%;
+            overflow: hidden;
+            background: var(--bg);
+            color: var(--text);
+        }
+
+        /* ===== MAP ===== */
+        #map {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 1;
+        }
+
+        .dark-mode #map {
+            filter: invert(1) hue-rotate(180deg);
+        }
+
+        .leaflet-control-zoom {
+            border: none !important;
+            box-shadow: var(--shadow) !important;
+            border-radius: 8px !important;
+            overflow: hidden;
+        }
+
+        .leaflet-control-zoom a {
+            width: 40px !important;
+            height: 40px !important;
+            line-height: 40px !important;
+            background: var(--bg) !important;
+            color: var(--text) !important;
+            border-bottom: 1px solid var(--border) !important;
+        }
+
+        .leaflet-control-zoom a:last-child {
+            border-bottom: none !important;
+        }
+
+        /* User location marker */
+        .user-marker {
+            width: 20px;
+            height: 20px;
+            background: var(--primary);
+            border: 3px solid white;
+            border-radius: 50%;
+            box-shadow: 0 0 0 2px var(--primary), var(--shadow);
+        }
+
+        .user-marker::after {
+            content: '';
+            position: absolute;
+            top: -15px;
+            left: -15px;
+            width: 44px;
+            height: 44px;
+            background: rgba(66, 133, 244, 0.2);
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(0.8); opacity: 1; }
+            100% { transform: scale(1.5); opacity: 0; }
+        }
+
+        /* Destination marker */
+        .dest-marker {
+            width: 32px;
+            height: 42px;
+        }
+
+        .dest-marker::before {
+            content: '';
+            position: absolute;
+            width: 32px;
+            height: 32px;
+            background: var(--danger);
+            border-radius: 50% 50% 50% 0;
+            transform: rotate(-45deg);
+            box-shadow: var(--shadow);
+        }
+
+        .dest-marker::after {
+            content: '';
+            position: absolute;
+            top: 8px;
+            left: 10px;
+            width: 12px;
+            height: 12px;
+            background: white;
+            border-radius: 50%;
+        }
+
+        /* ===== SEARCH BAR ===== */
+        .search-wrapper {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            right: 16px;
+            z-index: 1000;
+        }
+
+        .search-bar {
+            display: flex;
+            align-items: center;
+            background: var(--bg);
+            border-radius: 28px;
+            box-shadow: var(--shadow-lg);
+            padding: 6px;
+            gap: 4px;
+        }
+
+        .search-bar button {
+            width: 44px;
+            height: 44px;
+            border: none;
+            background: transparent;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            color: var(--text-secondary);
+            flex-shrink: 0;
+        }
+
+        .search-bar button:active {
+            background: var(--bg-secondary);
+        }
+
+        .search-bar button svg {
+            width: 24px;
+            height: 24px;
+        }
+
+        .search-bar input {
+            flex: 1;
+            border: none;
+            background: transparent;
+            font-size: 16px;
+            color: var(--text);
+            outline: none;
+            padding: 8px 0;
+            min-width: 0;
+        }
+
+        .search-bar input::placeholder {
+            color: var(--text-secondary);
+        }
+
+        /* Search Results Dropdown */
+        .search-results {
+            position: absolute;
+            top: calc(100% + 8px);
+            left: 0;
+            right: 0;
+            background: var(--bg);
+            border-radius: 16px;
+            box-shadow: var(--shadow-lg);
+            max-height: 60vh;
+            overflow-y: auto;
+            display: none;
+        }
+
+        .search-results.show {
+            display: block;
+        }
+
+        .result-item {
+            display: flex;
+            align-items: center;
+            padding: 14px 16px;
+            gap: 14px;
+            cursor: pointer;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .result-item:last-child {
+            border-bottom: none;
+        }
+
+        .result-item:active {
+            background: var(--bg-secondary);
+        }
+
+        .result-icon {
+            width: 40px;
+            height: 40px;
+            background: #fce8e6;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .dark-mode .result-icon {
+            background: #442c2c;
+        }
+
+        .result-icon svg {
+            width: 20px;
+            height: 20px;
+            fill: var(--danger);
+        }
+
+        .result-info {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+        }
+
+        .result-name {
+            font-weight: 500;
+            color: var(--text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .result-address {
+            font-size: 13px;
+            color: var(--text-secondary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-top: 2px;
+        }
+
+        .result-dist {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--primary);
+            flex-shrink: 0;
+        }
+
+        /* ===== FAB BUTTONS ===== */
+        .fab-container {
+            position: fixed;
+            right: 16px;
+            bottom: 280px;
+            z-index: 999;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .fab {
+            width: 56px;
+            height: 56px;
+            border-radius: 16px;
+            border: none;
+            background: var(--bg);
+            box-shadow: var(--shadow-lg);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text);
+            transition: transform 0.15s;
+        }
+
+        .fab:active {
+            transform: scale(0.92);
+        }
+
+        .fab svg {
+            width: 24px;
+            height: 24px;
+        }
+
+        .fab.primary {
+            background: var(--primary);
+            color: white;
+        }
+
+        /* ===== STATUS PANEL ===== */
+        .status-panel {
+            position: fixed;
+            top: 80px;
+            left: 16px;
+            background: var(--bg);
+            border-radius: 16px;
+            padding: 16px;
+            box-shadow: var(--shadow-lg);
+            z-index: 999;
+            min-width: 160px;
+            display: none;
+        }
+
+        .status-panel.show {
+            display: block;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            background: var(--bg-secondary);
+            color: var(--text-secondary);
+            margin-bottom: 14px;
+        }
+
+        .status-badge.active {
+            background: #e6f4ea;
+            color: var(--success);
+        }
+
+        .dark-mode .status-badge.active {
+            background: #1e3a28;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            background: currentColor;
+            border-radius: 50%;
+        }
+
+        .status-badge.active .status-dot {
+            animation: blink 1s infinite;
+        }
+
+        @keyframes blink {
+            50% { opacity: 0.4; }
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .stat-row:last-child {
+            border-bottom: none;
+            padding-bottom: 0;
+        }
+
+        .stat-label {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .stat-value {
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .stat-value.blue { color: var(--primary); }
+        .stat-value.orange { color: var(--warning); }
+
+        /* ===== BOTTOM SHEET ===== */
+        .bottom-sheet {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: var(--bg);
+            border-radius: 24px 24px 0 0;
+            box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
+            z-index: 1000;
+            transform: translateY(calc(100% - 220px));
+            transition: transform 0.3s ease;
+            max-height: 80vh;
+        }
+
+        .bottom-sheet.expanded {
+            transform: translateY(0);
+        }
+
+        .sheet-header {
+            padding: 12px 0;
+            cursor: grab;
+        }
+
+        .sheet-handle {
+            width: 40px;
+            height: 5px;
+            background: var(--border);
+            border-radius: 3px;
+            margin: 0 auto;
+        }
+
+        .sheet-body {
+            padding: 8px 20px 40px;
+            overflow-y: auto;
+            max-height: calc(80vh - 50px);
+        }
+
+        /* Destination Card */
+        .dest-card {
+            background: var(--bg-secondary);
+            border-radius: 16px;
+            padding: 16px;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .dest-card.show {
+            display: block;
+        }
+
+        .dest-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        .dest-label {
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--danger);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .dest-label::before {
+            content: '';
+            width: 8px;
+            height: 8px;
+            background: var(--danger);
+            border-radius: 50%;
+        }
+
+        .dest-name {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .dest-addr {
+            font-size: 13px;
+            color: var(--text-secondary);
+            line-height: 1.4;
+        }
+
+        .dest-clear {
+            width: 36px;
+            height: 36px;
+            border: none;
+            background: transparent;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-secondary);
+            flex-shrink: 0;
+        }
+
+        .dest-clear:active {
+            background: var(--border);
+        }
+
+        .dest-clear svg {
+            width: 20px;
+            height: 20px;
+        }
+
+        /* Slider */
+        .slider-section {
+            margin-bottom: 24px;
+        }
+
+        .slider-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .slider-title {
+            font-size: 15px;
+            font-weight: 500;
+        }
+
+        .slider-value {
+            font-size: 17px;
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        .slider-wrap {
+            position: relative;
+            height: 40px;
+            display: flex;
+            align-items: center;
+        }
+
+        .slider-track {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 8px;
+            background: var(--border);
+            border-radius: 4px;
+        }
+
+        .slider-fill {
+            position: absolute;
+            left: 0;
+            height: 8px;
+            background: var(--primary);
+            border-radius: 4px;
+            pointer-events: none;
+        }
+
+        .slider-input {
+            position: absolute;
+            width: 100%;
+            height: 40px;
+            opacity: 0;
+            cursor: pointer;
+            z-index: 5;
+            margin: 0;
+        }
+
+        .slider-thumb {
+            position: absolute;
+            width: 28px;
+            height: 28px;
+            background: var(--primary);
+            border: 4px solid white;
+            border-radius: 50%;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+            pointer-events: none;
+            transform: translateX(-50%);
+        }
+
+        .slider-labels {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 8px;
+        }
+
+        .slider-labels span {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        /* Main Action Button */
+        .main-btn {
+            width: 100%;
+            padding: 18px;
+            border: none;
+            border-radius: 30px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            transition: transform 0.1s, opacity 0.2s;
+        }
+
+        .main-btn:active {
+            transform: scale(0.98);
+        }
+
+        .main-btn.start {
+            background: var(--primary);
+            color: white;
+        }
+
+        .main-btn.stop {
+            background: var(--danger);
+            color: white;
+        }
+
+        .main-btn:disabled {
+            background: var(--border);
+            color: var(--text-secondary);
+            cursor: not-allowed;
+        }
+
+        .main-btn svg {
+            width: 22px;
+            height: 22px;
+        }
+
+        .helper-text {
+            text-align: center;
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-top: 16px;
+        }
+
+        .tap-hint {
+            text-align: center;
+            font-size: 13px;
+            color: var(--text-secondary);
+            margin-top: 12px;
+            padding: 10px;
+            background: var(--bg-secondary);
+            border-radius: 10px;
+        }
+
+        /* ===== SETTINGS DRAWER ===== */
+        .settings-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 2000;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s;
+        }
+
+        .settings-overlay.show {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .settings-drawer {
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            width: 85%;
+            max-width: 320px;
+            background: var(--bg);
+            z-index: 2001;
+            transform: translateX(-100%);
+            transition: transform 0.3s ease;
+            overflow-y: auto;
+
+            /* Mobile scroll reliability */
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
+            touch-action: pan-y;
+            will-change: transform;
+        }
+
+        .settings-overlay.show .settings-drawer {
+            transform: translateX(0);
+        }
+
+        /*
+          Fix: When the drawer remains in a transformed state, some mobile browsers
+          (notably Android WebView/iOS Safari) can render scroll content oddly,
+          where text scrolls but interactive controls appear to lag.
+          Once opened, we remove the transform (stable mode) to keep scrolling smooth.
+        */
+        .settings-overlay.show.stable .settings-drawer {
+            transform: none;
+        }
+
+        .settings-head {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 20px;
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            background: var(--bg);
+            z-index: 10;
+        }
+
+        .settings-head button {
+            width: 40px;
+            height: 40px;
+            border: none;
+            background: transparent;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text);
+        }
+
+        .settings-head h2 {
+            font-size: 20px;
+            font-weight: 600;
+        }
+
+        .settings-group {
+            padding: 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .settings-group-title {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--primary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 16px;
+        }
+
+        .setting-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 14px 0;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .setting-row:last-child {
+            border-bottom: none;
+        }
+
+        .setting-label h4 {
+            font-size: 15px;
+            font-weight: 500;
+            margin-bottom: 2px;
+        }
+
+        .setting-label p {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        /* Toggle Switch */
+        .toggle {
+            width: 52px;
+            height: 32px;
+            background: var(--border);
+            border-radius: 16px;
+            position: relative;
+            cursor: pointer;
+            transition: background 0.2s;
+            flex-shrink: 0;
+        }
+
+        .toggle.on {
+            background: var(--primary);
+        }
+
+        .toggle::after {
+            content: '';
+            position: absolute;
+            top: 4px;
+            left: 4px;
+            width: 24px;
+            height: 24px;
+            background: white;
+            border-radius: 50%;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            transition: transform 0.2s;
+        }
+
+        .toggle.on::after {
+            transform: translateX(20px);
+        }
+
+        /* Chip buttons */
+        .chips {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 12px;
+        }
+
+        .chip {
+            padding: 10px 18px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 500;
+            background: var(--bg-secondary);
+            color: var(--text);
+            border: 2px solid transparent;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .chip.selected {
+            background: rgba(66, 133, 244, 0.15);
+            color: var(--primary);
+            border-color: var(--primary);
+        }
+
+        .dark-mode .chip.selected {
+            background: rgba(138, 180, 248, 0.15);
+        }
+
+        /* Volume in settings */
+        .volume-section {
+            padding: 14px 0;
+        }
+
+        .volume-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 14px;
+        }
+
+        /* ===== ALERT MODAL ===== */
+        .alert-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.7);
+            z-index: 3000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+
+        .alert-overlay.show {
+            display: flex;
+        }
+
+        .alert-box {
+            background: var(--bg);
+            border-radius: 28px;
+            padding: 36px 28px;
+            max-width: 320px;
+            width: 100%;
+            text-align: center;
+            animation: pop 0.3s ease;
+        }
+
+        @keyframes pop {
+            from { transform: scale(0.8); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+
+        .alert-icon {
+            width: 80px;
+            height: 80px;
+            background: linear-gradient(135deg, #ea4335, #ff6b5b);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 24px;
+            animation: alertPulse 1s infinite;
+        }
+
+        @keyframes alertPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(234,67,53,0.4); }
+            50% { box-shadow: 0 0 0 20px rgba(234,67,53,0); }
+        }
+
+        .alert-icon svg {
+            width: 40px;
+            height: 40px;
+            fill: white;
+        }
+
+        .alert-title {
+            font-size: 22px;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .alert-text {
+            font-size: 15px;
+            color: var(--text-secondary);
+            margin-bottom: 28px;
+        }
+
+        /* ===== TOAST ===== */
+        .toast {
+            position: fixed;
+            bottom: 260px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: #323232;
+            color: white;
+            padding: 14px 24px;
+            border-radius: 10px;
+            font-size: 14px;
+            z-index: 4000;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.3s;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* ===== FOOTER ===== */
+        .app-footer {
+            padding: 24px;
+            text-align: center;
+        }
+
+        .app-footer p {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+    </style>
+</head>
+<body>
+    <!-- MAP -->
+    <div id="map"></div>
+
+    <!-- SEARCH BAR -->
+    <div class="search-wrapper">
+        <div class="search-bar">
+            <button id="menuBtn" aria-label="Menu">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M3 12h18M3 6h18M3 18h18"/>
+                </svg>
+            </button>
+            <input type="text" id="searchInput" placeholder="Search or tap map to set destination">
+            <button id="clearSearch" style="display:none" aria-label="Clear">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M18 6L6 18M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+        <div class="search-results" id="searchResults"></div>
+    </div>
+
+    <!-- STATUS PANEL -->
+    <div class="status-panel" id="statusPanel">
+        <div class="status-badge" id="statusBadge">
+            <span class="status-dot"></span>
+            <span id="statusLabel">Inactive</span>
+        </div>
+        <div class="stat-row">
+            <span class="stat-label">Distance</span>
+            <span class="stat-value" id="distValue">--</span>
+        </div>
+        <div class="stat-row">
+            <span class="stat-label">Accuracy</span>
+            <span class="stat-value blue" id="accValue">--</span>
+        </div>
+        <div class="stat-row">
+            <span class="stat-label">Alert at</span>
+            <span class="stat-value orange" id="alertValue">500m</span>
+        </div>
+    </div>
+
+    <!-- FAB BUTTONS -->
+    <div class="fab-container">
+        <button class="fab" id="layerBtn" aria-label="Toggle map layer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+            </svg>
+        </button>
+        <button class="fab primary" id="locateBtn" aria-label="My location">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0013 3.06V1h-2v2.06A8.994 8.994 0 003.06 11H1v2h2.06A8.994 8.994 0 0011 20.94V23h2v-2.06A8.994 8.994 0 0020.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/>
+            </svg>
+        </button>
+    </div>
+
+    <!-- BOTTOM SHEET -->
+    <div class="bottom-sheet" id="bottomSheet">
+        <div class="sheet-header" id="sheetHeader">
+            <div class="sheet-handle"></div>
+        </div>
+        <div class="sheet-body">
+            <!-- Destination Card -->
+            <div class="dest-card" id="destCard">
+                <div class="dest-card-header">
+                    <div>
+                        <div class="dest-label">Destination</div>
+                        <div class="dest-name" id="destName">Location Name</div>
+                        <div class="dest-addr" id="destAddr">Full address will appear here</div>
+                    </div>
+                    <button class="dest-clear" id="clearDest" aria-label="Clear destination">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M18 6L6 18M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Alert Distance Slider -->
+            <div class="slider-section">
+                <div class="slider-header">
+                    <span class="slider-title">Alert Distance</span>
+                    <span class="slider-value" id="sliderValue">500m</span>
+                </div>
+                <div class="slider-wrap">
+                    <input type="range" class="slider-input" id="alertSlider" min="50" max="5000" value="500" step="50">
+                    <div class="slider-track"></div>
+                    <div class="slider-fill" id="sliderFill"></div>
+                    <div class="slider-thumb" id="sliderThumb"></div>
+                </div>
+                <div class="slider-labels">
+                    <span>50m</span>
+                    <span>5km</span>
+                </div>
+            </div>
+
+            <!-- Main Button -->
+            <button class="main-btn start" id="mainBtn" disabled>
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M8 5v14l11-7z"/>
+                </svg>
+                <span>Start Tracking</span>
+            </button>
+
+            <p class="helper-text" id="helperText">Search or tap the map to set a destination</p>
+            
+            <div class="tap-hint" id="tapHint">
+                💡 <strong>Tip:</strong> Tap anywhere on the map to quickly set a destination
+            </div>
+        </div>
+    </div>
+
+    <!-- SETTINGS DRAWER -->
+    <div class="settings-overlay" id="settingsOverlay">
+        <div class="settings-drawer">
+            <div class="settings-head">
+                <button id="closeSettings" aria-label="Close settings">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M15 18l-6-6 6-6"/>
+                    </svg>
+                </button>
+                <h2>Settings</h2>
+            </div>
+
+            <div class="settings-group">
+                <div class="settings-group-title">Location</div>
+                <div class="setting-row">
+                    <div class="setting-label">
+                        <h4>High Accuracy</h4>
+                        <p>Use GPS for precise tracking</p>
+                    </div>
+                    <div class="toggle on" id="toggleHighAcc"></div>
+                </div>
+                <div class="setting-row" style="flex-direction:column;align-items:flex-start;">
+                    <div class="setting-label">
+                        <h4>Update Interval</h4>
+                        <p>How often to apply GPS updates</p>
+                    </div>
+                    <div class="chips" id="intervalChips">
+                        <button class="chip selected" data-interval="0">Realtime</button>
+                        <button class="chip" data-interval="1000">1s</button>
+                        <button class="chip" data-interval="2000">2s</button>
+                        <button class="chip" data-interval="5000">5s</button>
+                        <button class="chip" data-interval="10000">10s</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="settings-group">
+                <div class="settings-group-title">Alerts</div>
+                <div class="setting-row" style="flex-direction:column;align-items:flex-start;">
+                    <div class="setting-label">
+                        <h4>Alarm Mode</h4>
+                        <p>Ring once or repeat until dismissed</p>
+                    </div>
+                    <div class="chips" id="alarmModeChips">
+                        <button class="chip selected" data-mode="continuous">Continuous</button>
+                        <button class="chip" data-mode="once">Once</button>
+                    </div>
+                </div>
+                <div class="setting-row">
+                    <div class="setting-label">
+                        <h4>Sound</h4>
+                        <p>Play alert sound</p>
+                    </div>
+                    <div class="toggle on" id="toggleSound"></div>
+                </div>
+                <div class="setting-row">
+                    <div class="setting-label">
+                        <h4>Vibration</h4>
+                        <p>Vibrate on alert</p>
+                    </div>
+                    <div class="toggle on" id="toggleVibrate"></div>
+                </div>
+                <div class="setting-row" style="flex-direction:column;align-items:flex-start;">
+                    <div class="setting-label">
+                        <h4>Alert Tone</h4>
+                    </div>
+                    <div class="chips" id="toneChips">
+                        <button class="chip selected" data-tone="chime">Chime</button>
+                        <button class="chip" data-tone="bell">Bell</button>
+                        <button class="chip" data-tone="alarm">Alarm</button>
+                    </div>
+                </div>
+                <div class="volume-section">
+                    <div class="volume-header">
+                        <span><h4>Volume</h4></span>
+                        <span id="volumeValue">80%</span>
+                    </div>
+                    <div class="slider-wrap">
+                        <input type="range" class="slider-input" id="volumeSlider" min="0" max="100" value="80">
+                        <div class="slider-track"></div>
+                        <div class="slider-fill" id="volumeFill"></div>
+                        <div class="slider-thumb" id="volumeThumb"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="settings-group">
+                <div class="settings-group-title">Appearance</div>
+                <div class="setting-row">
+                    <div class="setting-label">
+                        <h4>Dark Mode</h4>
+                        <p>Use dark theme</p>
+                    </div>
+                    <div class="toggle" id="toggleDark"></div>
+                </div>
+                <div class="setting-row" style="flex-direction:column;align-items:flex-start;">
+                    <div class="setting-label">
+                        <h4>Map Style</h4>
+                    </div>
+                    <div class="chips" id="mapChips">
+                        <button class="chip selected" data-style="standard">Standard</button>
+                        <button class="chip" data-style="satellite">Satellite</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="app-footer">
+                <p>ProximityAlert v1.0</p>
+                <p>© 2024 OpenStreetMap Contributors</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ALERT MODAL -->
+    <div class="alert-overlay" id="alertOverlay">
+        <div class="alert-box">
+            <div class="alert-icon">
+                <svg viewBox="0 0 24 24">
+                    <path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>
+                </svg>
+            </div>
+            <h3 class="alert-title">Approaching!</h3>
+            <p class="alert-text" id="alertText">You are within 500m of your destination</p>
+            <button class="main-btn start" id="dismissAlert">Dismiss</button>
+        </div>
+    </div>
+
+    <!-- TOAST -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // ============ STATE ============
+        const state = {
+            map: null,
+            userMarker: null,
+            destMarker: null,
+            routeLine: null,
+            alertCircle: null,
+
+            // Location
+            liveWatchId: null,
+            hasCentered: false,
+
+            // Tracking
+            tracking: false,
+            userPos: null,
+            dest: null,
+            alertDist: 500,
+            alerted: false,
+
+            // Alarm loop
+            alarmLoopId: null,
+            alarmActive: false,
+
+            // Throttle for applying live GPS updates to UI/proximity checks
+            lastLiveApplyAt: 0,
+
+            settings: {
+                highAcc: true,
+                // 0 = realtime (apply every watchPosition callback)
+                locationIntervalMs: 0,
+
+                sound: true,
+                vibrate: true,
+                tone: 'chime',
+                // 'continuous' | 'once'
+                alarmMode: 'continuous',
+                volume: 80,
+
+                dark: false,
+                mapStyle: 'standard'
+            }
+        };
+
+        let audioCtx = null;
+        let searchTimeout = null;
+
+        // ============ HELPERS ============
+        const $ = id => document.getElementById(id);
+        
+        function formatDist(m) {
+            return m >= 1000 ? (m/1000).toFixed(1) + ' km' : Math.round(m) + 'm';
+        }
+
+        function calcDist(lat1, lon1, lat2, lon2) {
+            const R = 6371e3;
+            const toRad = x => x * Math.PI / 180;
+            const dLat = toRad(lat2 - lat1);
+            const dLon = toRad(lon2 - lon1);
+            const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        }
+
+        function showToast(msg) {
+            const t = $('toast');
+            t.textContent = msg;
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 2500);
+        }
+
+        function updateSlider(input, fill, thumb) {
+            const pct = (input.value - input.min) / (input.max - input.min) * 100;
+            fill.style.width = pct + '%';
+            thumb.style.left = pct + '%';
+        }
+
+        // ============ MAP ============
+        function initMap() {
+            state.map = L.map('map', {
+                zoomControl: false,
+                attributionControl: true
+            }).setView([40.7128, -74.006], 14);
+
+            L.control.zoom({ position: 'bottomright' }).addTo(state.map);
+            setMapTiles();
+
+            // MAP CLICK TO SET DESTINATION
+            state.map.on('click', async (e) => {
+                const { lat, lng } = e.latlng;
+                
+                // Reverse geocode to get address
+                try {
+                    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`);
+                    const data = await res.json();
+                    
+                    const name = data.name || data.address?.road || 'Selected Location';
+                    const addr = data.display_name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+                    
+                    setDestination(lat, lng, name, addr);
+                } catch (err) {
+                    // If reverse geocode fails, still set the point
+                    setDestination(lat, lng, 'Selected Location', `${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+                }
+            });
+        }
+
+        function setMapTiles() {
+            state.map.eachLayer(l => { if (l instanceof L.TileLayer) state.map.removeLayer(l); });
+            
+            const url = state.settings.mapStyle === 'satellite'
+                ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+                : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+            
+            L.tileLayer(url, { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(state.map);
+        }
+
+        // ============ LOCATION ============
+        function handleLocationError(err, isWatch = false) {
+            // Error codes:
+            // 1 = PERMISSION_DENIED
+            // 2 = POSITION_UNAVAILABLE
+            // 3 = TIMEOUT
+            
+            let msg = '';
+            let longMsg = '';
+            
+            switch(err.code) {
+                case 1: // PERMISSION_DENIED
+                    msg = 'Location permission denied';
+                    longMsg = 'Please enable location access:\n\n' +
+                        '📱 Android Chrome:\n' +
+                        '1. Tap the lock icon (🔒) in the address bar\n' +
+                        '2. Tap "Permissions" or "Site settings"\n' +
+                        '3. Set Location to "Allow"\n' +
+                        '4. Refresh the page\n\n' +
+                        '📱 iOS Safari:\n' +
+                        '1. Go to Settings > Safari > Location\n' +
+                        '2. Set to "Ask" or "Allow"\n' +
+                        '3. Refresh the page\n\n' +
+                        '⚠️ Make sure Location Services is ON in your device settings!';
+                    
+                    // Show a more detailed modal for permission denied
+                    showPermissionHelp(longMsg);
+                    break;
+                    
+                case 2: // POSITION_UNAVAILABLE
+                    msg = 'Location unavailable - check GPS settings';
+                    showToast(msg);
+                    break;
+                    
+                case 3: // TIMEOUT
+                    msg = 'Location request timed out';
+                    if (!isWatch) showToast(msg);
+                    break;
+                    
+                default:
+                    msg = 'Location error: ' + err.message;
+                    showToast(msg);
+            }
+            
+            console.warn('Geolocation error:', err.code, err.message);
+        }
+
+        function showPermissionHelp(message) {
+            // Create a help modal for permission issues
+            let modal = document.getElementById('permissionModal');
+            
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = 'permissionModal';
+                modal.style.cssText = `
+                    position: fixed;
+                    inset: 0;
+                    background: rgba(0,0,0,0.7);
+                    z-index: 5000;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    padding: 20px;
+                `;
+                modal.innerHTML = `
+                    <div style="
+                        background: var(--bg);
+                        border-radius: 20px;
+                        padding: 24px;
+                        max-width: 340px;
+                        width: 100%;
+                        max-height: 80vh;
+                        overflow-y: auto;
+                    ">
+                        <div style="
+                            width: 60px;
+                            height: 60px;
+                            background: #fce8e6;
+                            border-radius: 50%;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            margin: 0 auto 16px;
+                        ">
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="#ea4335">
+                                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+                            </svg>
+                        </div>
+                        <h3 style="text-align:center;font-size:18px;font-weight:600;margin-bottom:12px;color:var(--text);">
+                            Location Access Required
+                        </h3>
+                        <pre id="permissionText" style="
+                            font-family: inherit;
+                            font-size: 13px;
+                            line-height: 1.5;
+                            color: var(--text-secondary);
+                            white-space: pre-wrap;
+                            margin-bottom: 20px;
+                        "></pre>
+                        <button id="closePermissionModal" style="
+                            width: 100%;
+                            padding: 14px;
+                            border: none;
+                            border-radius: 25px;
+                            background: var(--primary);
+                            color: white;
+                            font-size: 15px;
+                            font-weight: 600;
+                            cursor: pointer;
+                        ">Got it</button>
+                    </div>
+                `;
+                document.body.appendChild(modal);
+                
+                document.getElementById('closePermissionModal').addEventListener('click', () => {
+                    modal.style.display = 'none';
+                });
+                
+                modal.addEventListener('click', (e) => {
+                    if (e.target === modal) {
+                        modal.style.display = 'none';
+                    }
+                });
+            }
+            
+            document.getElementById('permissionText').textContent = message;
+            modal.style.display = 'flex';
+        }
+
+        function getLocation() {
+            // One-time center request (kept for the Locate button)
+            if (!navigator.geolocation) {
+                showToast('Geolocation not supported');
+                return;
+            }
+            
+            // Check if we're on HTTPS (required for geolocation on most browsers)
+            if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+                showToast('⚠️ HTTPS required for location access');
+                console.warn('Geolocation requires HTTPS. Current protocol:', location.protocol);
+            }
+            
+            navigator.geolocation.getCurrentPosition(
+                pos => {
+                    updateUserPosition(pos);
+                    state.map.setView([pos.coords.latitude, pos.coords.longitude], 16);
+                    showToast('📍 Location found!');
+                },
+                err => handleLocationError(err, false),
+                { enableHighAccuracy: state.settings.highAcc, timeout: 10000, maximumAge: 0 }
+            );
+        }
+
+        function startLiveLocation() {
+            // Continuous realtime updates for the user marker (always on while app is open)
+            // We additionally support an "apply interval" to reduce UI updates/battery use.
+            if (!navigator.geolocation) {
+                showToast('Geolocation not supported');
+                return;
+            }
+
+            // Restart watcher if settings changed
+            if (state.liveWatchId) {
+                navigator.geolocation.clearWatch(state.liveWatchId);
+                state.liveWatchId = null;
+            }
+
+            state.lastLiveApplyAt = 0;
+
+            state.liveWatchId = navigator.geolocation.watchPosition(
+                pos => {
+                    const now = Date.now();
+                    const interval = Number(state.settings.locationIntervalMs) || 0;
+
+                    // Throttle applying updates to UI.
+                    if (interval > 0 && (now - state.lastLiveApplyAt) < interval) {
+                        return;
+                    }
+                    state.lastLiveApplyAt = now;
+
+                    updateUserPosition(pos);
+
+                    // Center once on first fix (Android/Maps-like)
+                    if (!state.hasCentered) {
+                        state.hasCentered = true;
+                        state.map.setView([pos.coords.latitude, pos.coords.longitude], 16);
+                    }
+
+                    // If tracking, continuously evaluate proximity
+                    if (state.tracking) checkProximity();
+                },
+                err => {
+                    // Don’t spam toasts for intermittent watch errors; show once.
+                    if (err.code === 1) { handleLocationError(err, true); } else { console.warn('Live location error:', err.code, err.message); }
+                },
+                {
+                    enableHighAccuracy: state.settings.highAcc,
+                    maximumAge: 0,
+                    timeout: 15000
+                }
+            );
+        }
+
+        function updateUserPosition(pos) {
+            const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+            state.userPos = { lat, lng, accuracy };
+
+            if (state.userMarker) {
+                state.userMarker.setLatLng([lat, lng]);
+            } else {
+                state.userMarker = L.marker([lat, lng], {
+                    icon: L.divIcon({
+                        className: 'user-marker',
+                        iconSize: [20, 20],
+                        iconAnchor: [10, 10]
+                    })
+                }).addTo(state.map);
+            }
+
+            updateRoute();
+            updateStats();
+        }
+
+        function startTracking() {
+            if (!state.dest) {
+                showToast('Set a destination first');
+                return;
+            }
+
+            if (!state.userPos) {
+                showToast('Waiting for GPS fix...');
+                startLiveLocation();
+            }
+
+            state.tracking = true;
+            state.alerted = false;
+            updateTrackingUI();
+
+            // We already run a continuous watchPosition via startLiveLocation().
+            // Tracking here simply enables proximity checks + UI.
+            checkProximity();
+            showToast('Tracking started');
+        }
+
+        function stopTracking() {
+            state.tracking = false;
+            state.alerted = false;
+            stopAlarmLoop();
+            updateTrackingUI();
+            showToast('Tracking stopped');
+        }
+
+        function checkProximity() {
+            if (!state.userPos || !state.dest || !state.tracking) return;
+            
+            const dist = calcDist(state.userPos.lat, state.userPos.lng, state.dest.lat, state.dest.lng);
+            
+            if (dist <= state.alertDist && !state.alerted) {
+                state.alerted = true;
+                triggerAlert(dist);
+            } else if (dist > state.alertDist * 1.5) {
+                state.alerted = false;
+            }
+        }
+
+        function startAlarmLoop(dist) {
+            // Repeat sound/vibration until dismissed
+            stopAlarmLoop();
+            state.alarmActive = true;
+
+            const tick = () => {
+                if (!state.alarmActive) return;
+
+                // Sound
+                playAlertSound();
+
+                // Vibration
+                if (state.settings.vibrate && navigator.vibrate) {
+                    // Short repeating pattern to avoid locking the device
+                    navigator.vibrate([250, 120, 250]);
+                }
+
+                // Update message continuously with freshest distance
+                if (typeof dist === 'number') {
+                    $('alertText').textContent = `You are within ${formatDist(dist)} of your destination`;
+                }
+            };
+
+            tick();
+            // Repeat every ~1.6s (keeps it noticeable but not too chaotic)
+            state.alarmLoopId = setInterval(() => {
+                let d = dist;
+                if (state.userPos && state.dest) {
+                    d = calcDist(state.userPos.lat, state.userPos.lng, state.dest.lat, state.dest.lng);
+                }
+                tick(d);
+            }, 1600);
+        }
+
+        function stopAlarmLoop() {
+            state.alarmActive = false;
+            if (state.alarmLoopId) {
+                clearInterval(state.alarmLoopId);
+                state.alarmLoopId = null;
+            }
+            if (navigator.vibrate) navigator.vibrate(0);
+        }
+
+        function triggerAlert(dist) {
+            // Show modal
+            $('alertText').textContent = `You are within ${formatDist(dist)} of your destination`;
+            $('alertOverlay').classList.add('show');
+
+            // Alarm mode: once or continuous until dismissed
+            if (state.settings.alarmMode === 'once') {
+                playAlertSound();
+                if (state.settings.vibrate && navigator.vibrate) {
+                    navigator.vibrate([300, 120, 300]);
+                }
+            } else {
+                // Start repeating alarm until dismissed
+                startAlarmLoop(dist);
+            }
+
+            // Also show notification if permitted
+            if ('Notification' in window && Notification.permission === 'granted') {
+                try {
+                    new Notification('ProximityAlert', {
+                        body: `You are within ${formatDist(dist)} of your destination!`,
+                        icon: '📍'
+                    });
+                } catch (_) {}
+            }
+        }
+
+        // ============ DESTINATION ============
+        function setDestination(lat, lng, name, addr) {
+            state.dest = { lat, lng, name, addr };
+
+            // Update or create marker
+            if (state.destMarker) {
+                state.destMarker.setLatLng([lat, lng]);
+            } else {
+                state.destMarker = L.marker([lat, lng], {
+                    icon: L.divIcon({
+                        className: 'dest-marker',
+                        iconSize: [32, 42],
+                        iconAnchor: [16, 42]
+                    })
+                }).addTo(state.map);
+            }
+
+            // Update alert circle
+            if (state.alertCircle) {
+                state.alertCircle.setLatLng([lat, lng]);
+                state.alertCircle.setRadius(state.alertDist);
+            } else {
+                state.alertCircle = L.circle([lat, lng], {
+                    radius: state.alertDist,
+                    color: '#ea4335',
+                    fillColor: '#ea4335',
+                    fillOpacity: 0.1,
+                    weight: 2,
+                    dashArray: '5, 5'
+                }).addTo(state.map);
+            }
+
+            // Fit bounds
+            if (state.userPos) {
+                const bounds = L.latLngBounds(
+                    [state.userPos.lat, state.userPos.lng],
+                    [lat, lng]
+                );
+                state.map.fitBounds(bounds, { padding: [80, 80] });
+            } else {
+                state.map.setView([lat, lng], 15);
+            }
+
+            updateRoute();
+
+            // Update UI
+            $('destName').textContent = name;
+            $('destAddr').textContent = addr;
+            $('destCard').classList.add('show');
+            $('statusPanel').classList.add('show');
+            $('mainBtn').disabled = false;
+            $('helperText').style.display = 'none';
+            $('tapHint').style.display = 'none';
+
+            // Clear search
+            $('searchInput').value = '';
+            $('clearSearch').style.display = 'none';
+            $('searchResults').classList.remove('show');
+
+            updateStats();
+            showToast('Destination set!');
+        }
+
+        function clearDestination() {
+            if (state.destMarker) {
+                state.map.removeLayer(state.destMarker);
+                state.destMarker = null;
+            }
+            if (state.routeLine) {
+                state.map.removeLayer(state.routeLine);
+                state.routeLine = null;
+            }
+            if (state.alertCircle) {
+                state.map.removeLayer(state.alertCircle);
+                state.alertCircle = null;
+            }
+
+            stopAlarmLoop();
+            $('alertOverlay').classList.remove('show');
+            
+            state.dest = null;
+            
+            $('destCard').classList.remove('show');
+            $('statusPanel').classList.remove('show');
+            $('mainBtn').disabled = true;
+            $('helperText').style.display = '';
+            $('tapHint').style.display = '';
+            
+            if (state.tracking) stopTracking();
+            
+            showToast('Destination cleared');
+        }
+
+        function updateRoute() {
+            if (!state.userPos || !state.dest) return;
+            
+            const coords = [
+                [state.userPos.lat, state.userPos.lng],
+                [state.dest.lat, state.dest.lng]
+            ];
+            
+            if (state.routeLine) {
+                state.routeLine.setLatLngs(coords);
+            } else {
+                state.routeLine = L.polyline(coords, {
+                    color: '#4285f4',
+                    weight: 4,
+                    opacity: 0.8,
+                    dashArray: '10, 8'
+                }).addTo(state.map);
+            }
+        }
+
+        // ============ SEARCH ============
+        async function searchPlaces(query) {
+            if (query.length < 3) {
+                $('searchResults').classList.remove('show');
+                return;
+            }
+
+            try {
+                const res = await fetch(
+                    `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5`
+                );
+                const data = await res.json();
+                displayResults(data);
+            } catch (err) {
+                showToast('Search failed');
+            }
+        }
+
+        function displayResults(results) {
+            const container = $('searchResults');
+            
+            if (!results.length) {
+                container.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-secondary)">No results found</div>';
+                container.classList.add('show');
+                return;
+            }
+
+            container.innerHTML = results.map(r => {
+                const name = r.name || r.display_name.split(',')[0];
+                const addr = r.display_name;
+                let distHtml = '';
+                
+                if (state.userPos) {
+                    const d = calcDist(state.userPos.lat, state.userPos.lng, parseFloat(r.lat), parseFloat(r.lon));
+                    distHtml = `<span class="result-dist">${formatDist(d)}</span>`;
+                }
+                
+                return `
+                    <div class="result-item" data-lat="${r.lat}" data-lng="${r.lon}" data-name="${name.replace(/"/g, '&quot;')}" data-addr="${addr.replace(/"/g, '&quot;')}">
+                        <div class="result-icon">
+                            <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+                        </div>
+                        <div class="result-info">
+                            <div class="result-name">${name}</div>
+                            <div class="result-address">${addr}</div>
+                        </div>
+                        ${distHtml}
+                    </div>
+                `;
+            }).join('');
+
+            container.classList.add('show');
+
+            // Add click handlers
+            container.querySelectorAll('.result-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    setDestination(
+                        parseFloat(item.dataset.lat),
+                        parseFloat(item.dataset.lng),
+                        item.dataset.name,
+                        item.dataset.addr
+                    );
+                });
+            });
+        }
+
+        // ============ AUDIO ============
+        function playAlertSound() {
+            if (!state.settings.sound) return;
+            
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+
+            const tones = {
+                chime: [523, 659, 784],
+                bell: [440, 554, 659],
+                alarm: [800, 600, 800, 600]
+            };
+
+            const vol = state.settings.volume / 100 * 0.5;
+            const freqs = tones[state.settings.tone] || tones.chime;
+
+            freqs.forEach((freq, i) => {
+                setTimeout(() => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.frequency.value = freq;
+                    osc.type = state.settings.tone === 'alarm' ? 'square' : 'sine';
+                    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.4);
+                }, i * 180);
+            });
+        }
+
+        // ============ UI UPDATES ============
+        function updateStats() {
+            $('alertValue').textContent = formatDist(state.alertDist);
+            
+            if (state.userPos) {
+                $('accValue').textContent = '±' + Math.round(state.userPos.accuracy) + 'm';
+            }
+            
+            if (state.userPos && state.dest) {
+                const d = calcDist(state.userPos.lat, state.userPos.lng, state.dest.lat, state.dest.lng);
+                $('distValue').textContent = formatDist(d);
+            }
+        }
+
+        function updateTrackingUI() {
+            const btn = $('mainBtn');
+            const badge = $('statusBadge');
+            const label = $('statusLabel');
+
+            if (state.tracking) {
+                btn.className = 'main-btn stop';
+                btn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>Stop Tracking</span>';
+                badge.classList.add('active');
+                label.textContent = 'Tracking';
+            } else {
+                btn.className = 'main-btn start';
+                btn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span>Start Tracking</span>';
+                badge.classList.remove('active');
+                label.textContent = 'Inactive';
+            }
+        }
+
+        function updateAlertCircle() {
+            if (state.alertCircle) {
+                state.alertCircle.setRadius(state.alertDist);
+            }
+        }
+
+        // ============ BOTTOM SHEET ============
+        function initBottomSheet() {
+            const sheet = $('bottomSheet');
+            const header = $('sheetHeader');
+            let startY = 0;
+            let expanded = false;
+
+            function toggle() {
+                expanded = !expanded;
+                sheet.classList.toggle('expanded', expanded);
+            }
+
+            header.addEventListener('click', toggle);
+
+            // Touch drag
+            let dragging = false;
+            
+            header.addEventListener('touchstart', (e) => {
+                dragging = true;
+                startY = e.touches[0].clientY;
+                sheet.style.transition = 'none';
+            }, { passive: true });
+
+            document.addEventListener('touchmove', (e) => {
+                if (!dragging) return;
+                const deltaY = startY - e.touches[0].clientY;
+                
+                if (deltaY > 50 && !expanded) {
+                    expanded = true;
+                    sheet.classList.add('expanded');
+                } else if (deltaY < -50 && expanded) {
+                    expanded = false;
+                    sheet.classList.remove('expanded');
+                }
+            }, { passive: true });
+
+            document.addEventListener('touchend', () => {
+                dragging = false;
+                sheet.style.transition = '';
+            });
+        }
+
+        // ============ EVENT HANDLERS ============
+        function initEvents() {
+            // Search input
+            const searchInput = $('searchInput');
+            const clearSearch = $('clearSearch');
+
+            searchInput.addEventListener('input', (e) => {
+                const val = e.target.value;
+                clearSearch.style.display = val ? '' : 'none';
+                
+                clearTimeout(searchTimeout);
+                searchTimeout = setTimeout(() => searchPlaces(val), 400);
+            });
+
+            searchInput.addEventListener('focus', () => {
+                if (searchInput.value.length >= 3) {
+                    searchPlaces(searchInput.value);
+                }
+            });
+
+            clearSearch.addEventListener('click', () => {
+                searchInput.value = '';
+                clearSearch.style.display = 'none';
+                $('searchResults').classList.remove('show');
+            });
+
+            // Close search results when clicking outside
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('.search-wrapper')) {
+                    $('searchResults').classList.remove('show');
+                }
+            });
+
+            // Alert distance slider
+            const alertSlider = $('alertSlider');
+            const sliderFill = $('sliderFill');
+            const sliderThumb = $('sliderThumb');
+            
+            updateSlider(alertSlider, sliderFill, sliderThumb);
+            
+            alertSlider.addEventListener('input', () => {
+                state.alertDist = parseInt(alertSlider.value);
+                $('sliderValue').textContent = formatDist(state.alertDist);
+                updateSlider(alertSlider, sliderFill, sliderThumb);
+                updateStats();
+                updateAlertCircle();
+            });
+
+            // Volume slider
+            const volSlider = $('volumeSlider');
+            const volFill = $('volumeFill');
+            const volThumb = $('volumeThumb');
+            
+            updateSlider(volSlider, volFill, volThumb);
+            
+            volSlider.addEventListener('input', () => {
+                state.settings.volume = parseInt(volSlider.value);
+                $('volumeValue').textContent = state.settings.volume + '%';
+                updateSlider(volSlider, volFill, volThumb);
+            });
+
+            // Main action button
+            $('mainBtn').addEventListener('click', () => {
+                state.tracking ? stopTracking() : startTracking();
+            });
+
+            // Clear destination
+            $('clearDest').addEventListener('click', clearDestination);
+
+            // Locate me
+            $('locateBtn').addEventListener('click', getLocation);
+
+            // Layer toggle
+            $('layerBtn').addEventListener('click', () => {
+                state.settings.mapStyle = state.settings.mapStyle === 'standard' ? 'satellite' : 'standard';
+                
+                document.querySelectorAll('#mapChips .chip').forEach(c => {
+                    c.classList.toggle('selected', c.dataset.style === state.settings.mapStyle);
+                });
+                
+                setMapTiles();
+                showToast(state.settings.mapStyle === 'satellite' ? 'Satellite view' : 'Standard view');
+            });
+
+            // Settings menu
+            const settingsOverlay = $('settingsOverlay');
+
+            function openSettings() {
+                settingsOverlay.classList.add('show');
+                // After the slide-in animation finishes, switch to stable mode (no transform)
+                // to avoid mobile scroll glitches.
+                clearTimeout(openSettings._t);
+                openSettings._t = setTimeout(() => {
+                    if (settingsOverlay.classList.contains('show')) {
+                        settingsOverlay.classList.add('stable');
+                    }
+                }, 320);
+            }
+
+            function closeSettings() {
+                // Remove stable first so close animation uses transform
+                settingsOverlay.classList.remove('stable');
+                settingsOverlay.classList.remove('show');
+            }
+
+            $('menuBtn').addEventListener('click', openSettings);
+
+            $('closeSettings').addEventListener('click', closeSettings);
+
+            settingsOverlay.addEventListener('click', (e) => {
+                if (e.target === settingsOverlay) {
+                    closeSettings();
+                }
+            });
+
+            // Toggle switches
+            $('toggleHighAcc').addEventListener('click', function() {
+                this.classList.toggle('on');
+                state.settings.highAcc = this.classList.contains('on');
+                // Restart live watcher to apply accuracy settings immediately
+                startLiveLocation();
+            });
+
+            $('toggleSound').addEventListener('click', function() {
+                this.classList.toggle('on');
+                state.settings.sound = this.classList.contains('on');
+            });
+
+            $('toggleVibrate').addEventListener('click', function() {
+                this.classList.toggle('on');
+                state.settings.vibrate = this.classList.contains('on');
+            });
+
+            $('toggleDark').addEventListener('click', function() {
+                this.classList.toggle('on');
+                state.settings.dark = this.classList.contains('on');
+                document.body.classList.toggle('dark-mode', state.settings.dark);
+            });
+
+            // Tone chips
+            document.querySelectorAll('#toneChips .chip').forEach(chip => {
+                chip.addEventListener('click', () => {
+                    document.querySelectorAll('#toneChips .chip').forEach(c => c.classList.remove('selected'));
+                    chip.classList.add('selected');
+                    state.settings.tone = chip.dataset.tone;
+                    playAlertSound();
+                });
+            });
+
+            // Alarm mode chips (continuous vs once)
+            document.querySelectorAll('#alarmModeChips .chip').forEach(chip => {
+                chip.addEventListener('click', () => {
+                    document.querySelectorAll('#alarmModeChips .chip').forEach(c => c.classList.remove('selected'));
+                    chip.classList.add('selected');
+                    state.settings.alarmMode = chip.dataset.mode;
+                    showToast(state.settings.alarmMode === 'once' ? 'Alarm: once' : 'Alarm: continuous');
+                });
+            });
+
+            // Location update interval chips
+            document.querySelectorAll('#intervalChips .chip').forEach(chip => {
+                chip.addEventListener('click', () => {
+                    document.querySelectorAll('#intervalChips .chip').forEach(c => c.classList.remove('selected'));
+                    chip.classList.add('selected');
+                    state.settings.locationIntervalMs = parseInt(chip.dataset.interval, 10);
+                    // Reset throttle timer so changes apply immediately
+                    state.lastLiveApplyAt = 0;
+                    showToast(state.settings.locationIntervalMs === 0 ? 'Updates: realtime' : `Updates: ${state.settings.locationIntervalMs/1000}s`);
+                });
+            });
+
+            // Map style chips
+            document.querySelectorAll('#mapChips .chip').forEach(chip => {
+                chip.addEventListener('click', () => {
+                    document.querySelectorAll('#mapChips .chip').forEach(c => c.classList.remove('selected'));
+                    chip.classList.add('selected');
+                    state.settings.mapStyle = chip.dataset.style;
+                    setMapTiles();
+                });
+            });
+
+            // Dismiss alert
+            $('dismissAlert').addEventListener('click', () => {
+                stopAlarmLoop();
+                $('alertOverlay').classList.remove('show');
+            });
+
+            // Request notification permission
+            if ('Notification' in window && Notification.permission === 'default') {
+                Notification.requestPermission();
+            }
+        }
+
+        // ============ INIT ============
+        document.addEventListener('DOMContentLoaded', () => {
+            initMap();
+            initBottomSheet();
+            initEvents();
+
+            // Start continuous realtime location updates immediately
+            startLiveLocation();
+
+            // Also do a one-time center request quickly for UX (if watch delays)
+            getLocation();
+            
+            setTimeout(() => {
+                showToast('Tap the map or search to set destination');
+            }, 1000);
+        });
+    </script>
+</body>
+</html>
